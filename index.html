@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Jwm0iVCI36THmcD/YWUHT0KrjJBQbmLjCgC6X7YXJ0g=' 'sha256-/PU6o39RwcAwgoHlziyfbDOjURCeXQHdc7O+lg9tAjE='; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Salary tracker</title>
+<meta name="claude:search" content="A personal budget and expense tracker. Enter your salary, log expenses by category, and see what is left, with a colored spending bar. Works on phone and desktop.">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#eef4f1;--card:#fff;--ink:#10332c;--mute:#52706a;--line:#cbdcd6;--accent:#0b6e5a;--on:#fff;--bad:#b3261e;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1f1b;--card:#152e28;--ink:#e6f3ee;--mute:#9bbbb2;--line:#2c4a42;--accent:#5fd1b2;--on:#08201a;--bad:#ff8a80}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d1f1b;--card:#152e28;--ink:#e6f3ee;--mute:#9bbbb2;--line:#2c4a42;--accent:#5fd1b2;--on:#08201a;--bad:#ff8a80}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:20px 16px;display:grid;gap:20px}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr;align-items:start}.wide{grid-column:1/-1}}
+h1{font-size:1rem;margin:0;color:var(--mute);font-weight:600}
+h2{font-size:1.1rem;margin:0 0 12px}
+#left{font-size:clamp(2.4rem,11vw,4.5rem);font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+.over{color:var(--bad)}
+#bar{display:flex;height:18px;background:var(--line);border-radius:4px;overflow:hidden;margin:12px 0 6px}
+section.card{background:var(--card);border-radius:12px;padding:16px}
+label{display:block;color:var(--mute);font-size:.9rem;margin-bottom:4px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px}
+input{width:100%;margin-bottom:12px}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0}.row select{margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chips button[aria-pressed=true]{border-color:var(--ink);border-width:2px;font-weight:600}
+button{cursor:pointer}
+.main{width:100%;background:var(--accent);color:var(--on);border:0;font-weight:600}
+i{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;margin-right:6px;font-style:normal;vertical-align:middle}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+small{color:var(--mute);display:block}
+#err{color:var(--bad);margin:8px 0 0}
+[hidden]{display:none!important}
+#lock{max-width:360px;margin:auto;padding:48px 16px}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b6e5a">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<div id="lock">
+<h2 id="ltitle">Enter your passcode</h2>
+<label for="pin">Passcode (at least 6 characters)</label><input id="pin" type="password" autocomplete="off">
+<div id="again"><label for="pin2">Repeat passcode</label><input id="pin2" type="password" autocomplete="off"></div>
+<button class="main" id="go">Unlock</button>
+<p id="lerr" role="alert" style="color:var(--bad)"></p>
+<button id="wipe">Forgot passcode? Erase data</button>
+</div>
+<main hidden>
+<header class="wide">
+<h1>Balance</h1>
+<div id="left" aria-live="polite"></div>
+<div id="bar" aria-hidden="true"></div>
+<div id="sum"></div>
+</header>
+<div>
+<section class="card">
+<h2>Salary</h2>
+<div class="chips"><button type="button" id="mman">Manual</button><button type="button" id="mauto">Auto credit</button></div>
+<label for="salary">Salary amount</label>
+<div class="row"><input id="salary" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"><select id="cur" aria-label="Currency"><option>SAR</option><option>PHP</option><option>USD</option><option>AED</option><option>EUR</option></select></div>
+<div id="manual"><label for="sdate">Date received</label><input id="sdate" type="date"></div>
+<button type="button" class="main" id="pay">Add salary</button>
+<p id="perr" role="alert" style="color:var(--bad)"></p><small id="status"></small>
+<ul id="pays"></ul>
+</section>
+<section class="card" style="margin-top:20px">
+<h2>Add an expense</h2>
+<div class="chips" id="chips"></div>
+<label for="date">Date</label><input id="date" type="date">
+<label for="amt">Amount</label><input id="amt" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="note">Note (optional)</label><input id="note" maxlength="60">
+<button class="main" id="add">Add expense</button>
+<p id="err" role="alert"></p>
+</section>
+</div>
+<section class="card">
+<h2>Transactions</h2>
+<ul id="list"></ul>
+<button id="clear" style="margin-top:12px">Clear all expenses</button>
+</section>
+<button class="wide" id="locknow">Lock now</button>
+</main>
+<script>
+const C=[["Food","#e8912d"],["Rent","#4867c9"],["Transport","#2aa3b8"],["Bills","#8a5cc2"],["Shopping","#d4568a"],["Health","#d9483b"],["Savings","#3f9b4f"],["Other","#8a8f8d"]];
+let s={salary:0,cur:"SAR",tx:[]},cat="Food",armed=false;
+const $=id=>document.getElementById(id);
+const KEY="salary-tracker",enc=new TextEncoder();
+let stored=null,key,salt,queue=Promise.resolve();
+try{stored=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const b64=u=>{let t="";new Uint8Array(u).forEach(c=>t+=String.fromCharCode(c));return btoa(t)};
+const unb=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function derive(pin){const m=await crypto.subtle.importKey("raw",enc.encode(pin),"PBKDF2",false,["deriveKey"]);
+return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:600000,hash:"SHA-256"},m,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+const save=()=>{const text=JSON.stringify(s);queue=queue.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12));
+const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(text));
+localStorage.setItem(KEY,JSON.stringify({salt:b64(salt),iv:b64(iv),data:b64(data)}))}).catch(()=>{$("err").textContent="Could not save on this device."})};
+const today=()=>{const n=new Date();return new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const day=v=>new Date(v+"T00:00").toLocaleDateString("en",{day:"numeric",month:"short",year:"numeric"});
+const money=c=>s.cur+" "+(c/100).toLocaleString("en",{minimumFractionDigits:2,maximumFractionDigits:2});
+const color=n=>(C.find(x=>x[0]===n)||C[7])[1];
+function el(tag,text){const e=document.createElement(tag);if(text!=null)e.textContent=text;return e}
+const ICON={Food:"🍽️",Rent:"🏠",Transport:"🚗",Bills:"🧾",Shopping:"🛍️",Health:"💊",Savings:"💰",Other:"📦"};
+function dot(n){const i=el("i",ICON[n]||ICON.Other);i.style.background=color(n)+"33";i.setAttribute("aria-hidden","true");return i}
+function chips(){$("chips").replaceChildren(...C.map(([n])=>{const b=el("button");b.type="button";b.append(dot(n),n);b.setAttribute("aria-pressed",n===cat);b.onclick=()=>{cat=n;chips()};return b}))}
+function render(){
+const spent=s.tx.reduce((a,t)=>a+t.c,0),got=(s.pay||[]).reduce((a,p)=>a+p.c,0),left=got-spent;
+$("left").textContent=money(left);$("left").className=left<0?"over":"";
+$("sum").textContent=money(spent)+" spent of "+money(got)+" received"+(left<0?". You have spent more than you received.":"");
+const base=Math.max(got,spent)||1;
+$("bar").replaceChildren(...C.map(([n,col])=>{const d=el("div");d.style.cssText="background:"+col+";width:"+s.tx.filter(t=>t.cat===n).reduce((a,t)=>a+t.c,0)/base*100+"%";return d}));
+$("list").replaceChildren(...s.tx.map((t,k)=>{const li=el("li"),d=el("div"),x=el("button","Delete");d.append(dot(t.cat),t.cat,el("small",(t.d?day(t.d):t.date)+(t.note?", "+t.note:"")));x.onclick=()=>{s.tx.splice(k,1);save();render()};li.append(d,el("strong",money(t.c)),x);return li}));
+if(!s.tx.length)$("list").append(el("li","No expenses yet. Add your first one."));
+$("pays").replaceChildren(...(s.pay||[]).map((p,k)=>{const li=el("li"),d=el("div",day(p.d)),x=el("button","Delete");d.append(el("small",p.auto?"Auto credit":"Manual"));x.onclick=()=>{s.pay.splice(k,1);save();render()};li.append(d,el("strong",money(p.c)),x);return li}));
+if(s.pay)paint();
+armed=false;$("clear").textContent="Clear all expenses";$("clear").hidden=!s.tx.length}
+$("date").value=today();
+const lastDay=m=>{const [y,n]=m.split("-").map(Number);return m+"-"+new Date(y,n,0).getDate()};
+const nextMonth=m=>{let [y,n]=m.split("-").map(Number);if(++n>12){n=1;y++}return y+"-"+String(n).padStart(2,"0")};
+let mode="manual";
+function credit(){let changed=false;const a=s.auto;
+while(a&&a.on&&lastDay(a.next)<=today()){const d=lastDay(a.next);if(!s.pay.some(p=>p.auto&&p.d===d))s.pay.push({c:a.c,d,auto:true});a.next=nextMonth(a.next);changed=true}
+if(changed){s.pay.sort((x,y)=>y.d.localeCompare(x.d));save()}return changed}
+function paint(){const auto=mode==="auto",a=s.auto;
+$("mman").setAttribute("aria-pressed",!auto);$("mauto").setAttribute("aria-pressed",auto);
+$("manual").hidden=auto;$("pay").textContent=auto?"Save auto credit":"Add salary";
+$("status").textContent=a&&a.on?"Auto credit is on: "+money(a.c)+", next on "+day(lastDay(a.next))+".":"Auto credit is off."}
+function fill(){if(!s.pay){s.pay=s.salary?[{c:s.salary,d:s.sd||today()}]:[];delete s.salary;delete s.sd;save()}
+credit();mode=s.auto&&s.auto.on?"auto":"manual";$("cur").value=s.cur;$("sdate").value=today();$("salary").value=mode==="auto"?s.auto.c/100:"";paint()}
+$("mman").onclick=()=>{mode="manual";if(s.auto&&s.auto.on){s.auto.on=false;save()}$("salary").value="";paint()};
+$("mauto").onclick=()=>{mode="auto";paint()};
+$("pay").onclick=()=>{const c=Math.round($("salary").value*100);$("perr").textContent="";
+if(!(c>0&&c<=1e11)){$("perr").textContent="Enter a salary above zero and no more than 1,000,000,000.";return}
+if(mode==="auto"){s.auto={on:true,c,next:s.auto&&s.auto.on?s.auto.next:today().slice(0,7)};credit()}
+else{if(!$("sdate").value){$("perr").textContent="Choose a date.";return}s.pay.push({c,d:$("sdate").value});s.pay.sort((x,y)=>y.d.localeCompare(x.d));$("salary").value=""}
+save();paint();render()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&s.pay&&credit()){paint();render()}});
+$("cur").onchange=e=>{s.cur=e.target.value;save();render()};
+$("add").onclick=()=>{const c=Math.round($("amt").value*100);if(!(c>0&&c<=1e11)){$("err").textContent="Enter an amount above zero and no more than 1,000,000,000.";return}
+if(!$("date").value){$("err").textContent="Choose a date.";return}
+$("err").textContent="";s.tx.unshift({cat,c,note:$("note").value.trim(),d:$("date").value});s.tx.sort((a,b)=>(b.d||"").localeCompare(a.d||""));$("amt").value=$("note").value="";save();render()};
+$("clear").onclick=()=>{if(!armed){armed=true;$("clear").textContent="Tap again to delete everything";return}s.tx=[];save();render()};
+const locked=!!(stored&&stored.data);
+$("again").hidden=locked;$("wipe").hidden=!locked;
+if(!locked){$("ltitle").textContent="Create a passcode";$("go").textContent="Create passcode"}
+$("go").onclick=async()=>{const p=$("pin").value;$("lerr").textContent="";
+if(p.length<6){$("lerr").textContent="Use at least 6 characters.";return}
+if(!locked&&p!==$("pin2").value){$("lerr").textContent="The passcodes don’t match.";return}
+$("go").disabled=true;
+try{salt=locked?unb(stored.salt):crypto.getRandomValues(new Uint8Array(16));key=await derive(p);
+if(locked)s=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb(stored.iv)},key,unb(stored.data))));
+else{if(stored&&Array.isArray(stored.tx))s=stored;save()}
+$("pin").value=$("pin2").value="";fill();
+$("lock").hidden=true;document.querySelector("main").hidden=false;chips();render()}
+catch(e){$("lerr").textContent="Wrong passcode."}
+$("go").disabled=false};
+$("pin").onkeydown=$("pin2").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
+let sure=false,away=0;
+window.addEventListener("storage",async e=>{if(!key||(e.key!==KEY&&e.key!==null))return;
+try{const n=JSON.parse(e.newValue);if(n.salt!==b64(salt))throw 0;
+s=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb(n.iv)},key,unb(n.data))));
+fill();render()}catch(x){location.reload()}});
+$("wipe").onclick=()=>{if(!sure){sure=true;$("wipe").textContent="Tap again to erase everything";return}localStorage.removeItem(KEY);location.reload()};
+const lockNow=()=>queue.then(()=>location.reload());
+$("locknow").onclick=lockNow;
+document.addEventListener("visibilitychange",()=>{if(document.hidden)away=Date.now();else if(key&&away&&Date.now()-away>60000)lockNow()});
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
